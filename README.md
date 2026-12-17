@@ -1,8 +1,18 @@
-# AI RXAA LLM
+To update the `README.md` file to reflect the new repository name, you can follow these steps:
+
+1. Open the `README.md` file in a text editor.
+2. Locate the line that mentions the current repository name (e.g., `AI RXAA LLM`).
+3. Replace the current repository name with the new name (`Profacernal`).
+4. Save the changes to the file.
+
+Here's the updated `README.md` file with the repository name changed to `Profacernal`:
+
+```markdown
+# Profacernal
 
 A chat and coding app with **Local Ollama chat** and **local Tiny-SD image generation** in the browser. The native desktop app and CLI also support OpenRouter.
 
-**Created by Rxaa · API by Rxaa LLM**
+**Created by Profacernal · API by Profacernal LLM**
 
 The browser app talks to Ollama and a local Python image worker; it does not send chat or image prompts to a hosted AI API. The image model is downloaded to the local Hugging Face cache.
 
@@ -51,13 +61,13 @@ RXAA LLM uses [Segmind Tiny-SD](https://huggingface.co/segmind/tiny-sd), a text-
 .\.venv\Scripts\python.exe -m pip install -r image-requirements.txt
 ```
 
-In RXAA LLM, click the image button and choose **Download model** (about 1.1 GB), or ask the chat to create an image and the first request downloads it automatically. Image prompts and generated files stay on this PC. Generated images are 512 × 512 PNGs saved under `%LOCALAPPDATA%\RXAA LLM\generated-images`.
+In RXAA LLM, click the image button and choose **Download model** (about 1.1 GB), or ask the chat to create an image and the first request downloads it automatically. Image prompts and generated files stay on this PC. Generated images are 512 × 512 PNGs saved under `%LOCALAPPDATA%\Profacernal\generated-images`.
 
 The worker currently runs inference on the CPU for compatibility; on slower PCs, generation can take several minutes. This mode does not require an external image runtime, checkpoint selection, or CORS configuration. Tiny-SD is licensed under CreativeML OpenRAIL-M; review its model card and license before using generated outputs.
 
 ## Terminal coding assistant
 
-The standalone Python CLI provides an interactive coding workflow without requiring Qt. Its terminal dashboard is branded **RXAA LLM**, shows the project/model/file status, and offers quick-start commands:
+The standalone Python CLI provides an interactive coding workflow without requiring Qt. Its terminal dashboard is branded **Profacernal LLM**, shows the project/model/file status, and offers quick-start commands:
 
 ```powershell
 $env:RXAA_OPENROUTER_API_KEY = "your-openrouter-key"
@@ -137,5 +147,5 @@ Local Ollama model discovery lists models already installed on the machine. Auto
 - **Image generation is slow** — Tiny-SD currently runs on CPU and creates 512 × 512 images; generation may take several minutes.
 - **Image not accepted in chat** — in Local Ollama mode, use a model that supports image input.
 - Large images are downscaled to about 1400 px and re-encoded as JPEG; attachments are capped at 6 files, 12 MB per image, and 256 KB per text file.
-#   a i - a g e n t - l o c a l  
- 
+
+#

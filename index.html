@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AI RXAA LLM — a warm, minimal chat UI for automatically discovered free AI models. Created by Rxaa.">
+  <meta name="author" content="Rxaa">
+  <meta name="application-name" content="AI RXAA LLM">
+  <title>AI RXAA LLM — AI chat</title>
+  <link rel="icon" type="image/svg+xml" href="assets/rxaa-logo.svg">
+  <meta name="theme-color" content="#faf9f5">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('fmai.theme');
+        var dark = saved === 'dark' ||
+          ((!saved || saved === 'system') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      } catch (error) { /* default light */ }
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="ai-mark" viewBox="0 0 24 24">
+      <path d="M12 2.4c.9 5.2 3.4 7.7 8.6 8.6-5.2.9-7.7 3.4-8.6 8.6-.9-5.2-3.4-7.7-8.6-8.6 5.2-.9 7.7-3.4 8.6-8.6Z" fill="currentColor"></path>
+      <path d="M19.3 3.1c.3 1.8 1.2 2.7 3 3-1.8.3-2.7 1.2-3 3-.3-1.8-1.2-2.7-3-3 1.8-.3 2.7-1.2 3-3Z" fill="currentColor" opacity=".55"></path>
+    </symbol>
+  </svg>
+
+  <div class="app">
+    <div class="auto-badge" id="autoBadge" hidden>
+      <span class="auto-badge-text">AI mode - Auto picks an available model</span>
+      <button type="button" class="auto-badge-btn" id="autoBtn">Use Auto</button>
+    </div>
+
+    <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+      <div class="sidebar-head">
+        <button type="button" class="brand" id="brandHome" aria-label="AI RXAA LLM home">
+          <span class="brand-mark" aria-hidden="true">
+            <img src="assets/rxaa-logo.svg" width="24" height="24" alt="" decoding="async">
+          </span>
+          <span class="brand-word">AI RXAA LLM</span>
+        </button>
+        <button type="button" class="icon-btn sidebar-close" id="sidebarClose" aria-label="Close sidebar">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+            <path d="M9 4v16"></path>
+          </svg>
+        </button>
+      </div>
+
+      <button type="button" class="new-chat-btn" id="newChatBtn">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M12 5v14"></path>
+          <path d="M5 12h14"></path>
+        </svg>
+        <span>New chat</span>
+      </button>
+
+      <div class="sidebar-scroll">
+        <div class="side-label">Recents</div>
+        <nav class="chat-list" id="chatList" aria-label="Recent chats"></nav>
+      </div>
+
+      <div class="sidebar-foot">
+        <div class="usage-card">
+          <div class="usage-line">
+            <span class="usage-spark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="13" height="13"><use href="#ai-mark"></use></svg>
+            </span>
+            <span id="sidebarModelCount">Finding AI models…</span>
+          </div>
+          <div class="usage-sub" id="sidebarUpdated">Discovery in progress</div>
+        </div>
+
+        <button type="button" class="side-item" id="openSettings">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span>Settings</span>
+        </button>
+
+        <div class="account">
+          <span class="avatar" aria-hidden="true">R</span>
+          <div class="account-text">
+            <span>AI RXAA LLM</span>
+            <small>Created by Rxaa</small>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="scrim" id="scrim" hidden></div>
+
+    <main class="main">
+      <header class="main-head">
+        <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-label="Open sidebar" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M4 7h16"></path>
+            <path d="M4 12h16"></path>
+            <path d="M4 17h16"></path>
+          </svg>
+        </button>
+
+        <div class="model-wrap">
+          <span class="model-star" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14"><use href="#ai-mark"></use></svg>
+          </span>
+          <select id="modelSelect" aria-label="Choose a model">
+            <option value="auto">Auto — best local model</option>
+          </select>
+          <span class="model-chevron" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 9l6 6 6-6"></path>
+            </svg>
+          </span>
+        </div>
+
+        <div class="head-actions">
+          <span id="netStatus" class="status-chip" data-state="loading" title="Model discovery status">
+            <span class="status-dot"></span>
+            <span id="statusText">Finding models…</span>
+          </span>
+          <button type="button" id="themeBtn" class="icon-btn theme-btn" title="Switch to dark mode" aria-label="Switch to dark mode">
+            <svg class="icon-theme-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path>
+            </svg>
+            <svg class="icon-theme-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path><path d="M12 20v2"></path>
+              <path d="M2 12h2"></path><path d="M20 12h2"></path>
+              <path d="M4.9 4.9l1.4 1.4"></path><path d="M17.7 17.7l1.4 1.4"></path>
+              <path d="M19.1 4.9l-1.4 1.4"></path><path d="M6.3 17.7l-1.4 1.4"></path>
+            </svg>
+          </button>
+          <button type="button" id="refreshBtn" class="icon-btn" title="Refresh models" aria-label="Refresh models">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.6-6.4"></path>
+              <path d="M21 3v6h-6"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="conversation">
+        <div id="messages" class="messages">
+          <div id="emptyState" class="empty">
+            <div class="greeting-row">
+              <span class="greeting-star" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="27" height="27"><use href="#ai-mark"></use></svg>
+              </span>
+              <h1 id="greeting">Good afternoon</h1>
+            </div>
+            <p class="empty-sub">How can I help you today?</p>
+            <div class="suggestions" id="suggestions">
+              <button type="button" data-prompt="Explain how transformer models work, in simple terms.">
+                <span>Explain transformers simply</span>
+                <svg class="suggestion-arrow" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 17L17 7"></path><path d="M9 7h8v8"></path>
+                </svg>
+              </button>
+              <button type="button" data-prompt="Write a Python script that renames every file in a folder to lowercase.">
+                <span>Write a Python script</span>
+                <svg class="suggestion-arrow" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 17L17 7"></path><path d="M9 7h8v8"></path>
+                </svg>
+              </button>
+              <button type="button" data-prompt="Draft a friendly follow-up email to a client who has not replied in a week.">
+                <span>Draft a follow-up email</span>
+                <svg class="suggestion-arrow" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 17L17 7"></path><path d="M9 7h8v8"></path>
+                </svg>
+              </button>
+              <button type="button" data-prompt="Give me five realistic startup ideas for a student with no budget.">
+                <span>Brainstorm startup ideas</span>
+                <svg class="suggestion-arrow" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 17L17 7"></path><path d="M9 7h8v8"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div id="messageList" class="message-list"></div>
+        </div>
+
+        <div class="composer-zone">
+          <div class="composer-inner">
+            <div class="edit-note" id="editNote" hidden>
+              <span class="edit-note-label">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9"></path>
+                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+                </svg>
+                Editing message — sending replaces the reply
+              </span>
+              <button type="button" class="link-btn" id="cancelEdit">Cancel</button>
+            </div>
+
+            <div class="attachment-tray" id="attachmentTray" hidden></div>
+
+            <form id="composer" class="composer">
+              <button id="attachBtn" class="attach-btn" type="button" title="Attach images or files" aria-label="Attach images or files">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21.4 11.6l-8.5 8.5a6 6 0 0 1-8.5-8.5l8.5-8.5a4 4 0 0 1 5.7 5.7l-8.5 8.5a2 2 0 0 1-2.8-2.8l7.8-7.8"></path>
+                </svg>
+              </button>
+              <button id="imageGenBtn" class="attach-btn" type="button" title="Generate an image with the local Tiny-SD model" aria-label="Generate an image with the local Tiny-SD model">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                  <circle cx="8.5" cy="9" r="1.5"></circle>
+                  <path d="m21 15-5-5L5 20"></path>
+                  <path d="m15 4 1 2 2 1-2 1-1 2-1-2-2-1 2-1z"></path>
+                </svg>
+              </button>
+              <button id="voiceBtn" class="attach-btn" type="button" title="Send voice message" aria-label="Send voice message" hidden>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 5v14"></path>
+                  <path d="M5 12h14"></path>
+                </svg>
+                <svg class="icon-stop" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" hidden>
+                  <rect x="7" y="7" width="10" height="10" rx="2"></rect>
+                </svg>
+              </button>
+              <input id="fileInput" type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,.txt,.md,.markdown,.csv,.json,.js,.ts,.tsx,.jsx,.py,.html,.css,.scss,.xml,.yml,.yaml,.log,.sh,.ps1,.java,.c,.cpp,.h,.hpp,.rs,.go,.rb,.php,.sql,.env,.ini,.toml">
+              <textarea id="input" rows="1" placeholder="Ask anything, or say “create an image of…”" aria-label="Message"></textarea>
+              <span class="stream-hint" id="streamHint" aria-live="polite"></span>
+              <button id="sendBtn" class="send-btn" type="submit" aria-label="Send message">
+                <svg class="icon-send" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 19V5"></path>
+                  <path d="M5 12l7-7 7 7"></path>
+                </svg>
+                <svg class="icon-stop" viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+                  <rect x="7" y="7" width="10" height="10" rx="2"></rect>
+                </svg>
+              </button>
+            </form>
+
+            <p class="disclaimer">AI RXAA LLM can make mistakes. Please double-check important information.</p>
+            <p class="site-credit">Created by <strong>Rxaa</strong><span aria-hidden="true">·</span>API by <strong>AI RXAA LLM</strong></p>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-scrim" id="settingsScrim" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <h2 id="settingsTitle">Settings</h2>
+        <button type="button" class="icon-btn" id="closeSettings" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6L6 18"></path>
+            <path d="M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <section class="setting">
+          <div class="setting-head">
+            <h3>Appearance</h3>
+            <span class="badge" id="themeBadge">Light</span>
+          </div>
+          <p class="setting-desc">Choose a light or dark look, or follow your device.</p>
+          <div class="segmented" id="themeOptions" role="group" aria-label="Appearance">
+            <button type="button" data-theme-choice="light" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4"></circle>
+                <path d="M12 2v2"></path><path d="M12 20v2"></path>
+                <path d="M2 12h2"></path><path d="M20 12h2"></path>
+                <path d="M4.9 4.9l1.4 1.4"></path><path d="M17.7 17.7l1.4 1.4"></path>
+                <path d="M19.1 4.9l-1.4 1.4"></path><path d="M6.3 17.7l-1.4 1.4"></path>
+              </svg>
+              <span>Light</span>
+            </button>
+            <button type="button" data-theme-choice="dark" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path>
+              </svg>
+              <span>Dark</span>
+            </button>
+            <button type="button" data-theme-choice="system" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="13" rx="2"></rect>
+                <path d="M8 21h8"></path><path d="M12 17v4"></path>
+              </svg>
+              <span>System</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="setting">
+          <div class="setting-head">
+            <h3>AI mode</h3>
+            <span class="badge" id="providerBadge">Local</span>
+          </div>
+          <p class="setting-desc" id="providerNote">Chat uses local Ollama. Images use a downloadable local model.</p>
+          <div class="segmented" id="providerOptions" role="group" aria-label="AI mode">
+            <button type="button" data-provider="ollama" aria-pressed="true">Local Ollama</button>
+          </div>
+          <div id="ollamaSetup" hidden>
+            <p class="setting-desc" id="ollamaSetupNote">No local model yet? Download Qwen 2.5 Coder (about 1.9 GB) to this device. Ollama must be running.</p>
+            <button type="button" class="btn btn-ghost btn-sm" id="downloadModelBtn">Download recommended model</button>
+            <p class="setting-desc tiny" id="downloadModelStatus" role="status" aria-live="polite"></p>
+            <ul id="ollamaModelList" class="ollama-model-list" aria-label="Installed Ollama models" hidden></ul>
+            <button type="button" class="btn btn-ghost btn-sm ollama-browse-btn" id="ollamaBrowseBtn">Browse Ollama model catalog</button>
+          </div>
+        </section>
+
+        <section class="setting">
+          <div class="setting-head">
+            <h3>Temperature</h3>
+            <span class="badge" id="tempValue">0.7</span>
+          </div>
+          <p class="setting-desc">Lower is focused and predictable, higher is more creative.</p>
+          <input id="temp" type="range" min="0" max="1.5" step="0.1" value="0.7">
+        </section>
+
+        <section class="setting">
+          <div class="setting-head">
+            <h3>Models</h3>
+            <button type="button" class="btn btn-ghost btn-sm" id="refreshModal">Refresh list</button>
+          </div>
+          <p class="setting-desc" id="updatedAt">Models not loaded yet.</p>
+          <p class="setting-desc tiny" id="modelDescription">Local models are read from Ollama on this PC. Auto can try installed models; image support depends on the selected model.</p>
+        </section>
+
+        <section class="setting">
+          <div class="setting-head">
+            <h3>Chat history</h3>
+            <button type="button" class="btn btn-ghost btn-sm btn-danger" id="clearHistoryBtn">Delete all</button>
+          </div>
+          <p class="setting-desc">Delete every conversation and attachment saved in this browser. Your API key, model, and theme are kept. You can undo right after deleting.</p>
+        </section>
+
+        <p class="modal-foot">
+          <span class="credit-line">Created by <strong>Rxaa</strong> · API by <strong>AI RXAA LLM</strong></span><br>
+          Chats, images, and settings stay on this device.
+        </p>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-scrim" id="ollamaCatalogScrim" hidden>
+    <section class="modal ollama-catalog-modal" role="dialog" aria-modal="true" aria-labelledby="ollamaCatalogTitle">
+      <div class="modal-head">
+        <div>
+          <span class="data-eyebrow">OLLAMA LIBRARY</span>
+          <h2 id="ollamaCatalogTitle">Browse local models</h2>
+        </div>
+        <button type="button" class="icon-btn" id="closeOllamaCatalog" aria-label="Close model catalog">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6L6 18"></path>
+            <path d="M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="setting-desc">Search Ollama’s public library, choose a model size, and download it to this device. Downloads can be several GB; nothing downloads until you click Download.</p>
+        <form class="ollama-catalog-controls" id="ollamaCatalogForm">
+          <input id="ollamaCatalogQuery" type="search" maxlength="80" placeholder="Search models" aria-label="Search Ollama models">
+          <select id="ollamaCatalogSort" aria-label="Sort Ollama models">
+            <option value="popular">Most popular</option>
+            <option value="newest">Newest</option>
+            <option value="name">Name</option>
+          </select>
+          <button type="submit" class="btn btn-ghost">Search</button>
+        </form>
+        <p class="setting-desc tiny ollama-catalog-status" id="ollamaCatalogStatus" role="status" aria-live="polite"></p>
+        <div class="ollama-catalog-results" id="ollamaCatalogResults"></div>
+        <button type="button" class="btn btn-ghost ollama-catalog-more" id="ollamaCatalogMore" hidden>Load more models</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-scrim" id="imageGenScrim" hidden>
+    <section class="modal image-gen-modal" role="dialog" aria-modal="true" aria-labelledby="imageGenTitle">
+      <div class="modal-head">
+        <div>
+          <span class="data-eyebrow">LOCAL IMAGE GENERATION</span>
+          <h2 id="imageGenTitle">Create an image</h2>
+        </div>
+        <button type="button" class="icon-btn" id="closeImageGen" aria-label="Close image generator">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6L6 18"></path>
+            <path d="M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <form class="modal-body image-gen-form" id="imageGenForm">
+        <p class="setting-desc">Segmind Tiny-SD runs locally on your CPU and creates 512 × 512 images. No external runtime, checkpoint selection, CORS setup, or hosted image API is needed. The first download is about 1.1 GB.</p>
+        <div class="image-gen-model-row">
+          <span class="image-gen-model-name">Segmind Tiny-SD</span>
+          <button type="button" class="btn btn-ghost" id="refreshImageModel">Check status</button>
+        </div>
+        <button type="button" class="btn btn-ghost image-gen-download" id="downloadImageModel" disabled>Download model (~1.1 GB)</button>
+        <label for="imageGenPrompt">Prompt</label>
+        <textarea id="imageGenPrompt" rows="4" maxlength="2000" required placeholder="Describe the image you want to create"></textarea>
+        <label for="imageGenNegative">Negative prompt <span>(optional)</span></label>
+        <textarea id="imageGenNegative" rows="2" maxlength="2000" placeholder="Things to avoid"></textarea>
+        <p class="setting-desc tiny image-gen-status" id="imageGenStatus" role="status" aria-live="polite"></p>
+        <div class="image-gen-actions">
+          <button type="button" class="btn btn-ghost" id="cancelImageGen">Close</button>
+          <button type="submit" class="btn btn-primary" id="generateImageBtn" disabled>Generate image</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div class="image-viewer-scrim" id="imageViewerScrim" hidden>
+    <section class="image-viewer" role="dialog" aria-modal="true" aria-labelledby="imageViewerTitle">
+      <div class="image-viewer-toolbar">
+        <h2 id="imageViewerTitle">Generated image</h2>
+        <div class="image-viewer-actions">
+          <a class="btn btn-ghost btn-sm" id="imageViewerDownload" href="#" download>Download image</a>
+          <button type="button" class="icon-btn" id="closeImageViewer" aria-label="Close image viewer">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6L6 18"></path>
+              <path d="M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="image-viewer-canvas">
+        <img class="image-viewer-image" id="imageViewerImage" alt="Generated image enlarged">
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

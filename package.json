@@ -1,0 +1,9 @@
+{
+  "name": "rxaa-llm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI RXAA LLM — chat app that auto-discovers free AI models, picks the best one, and fails over automatically. Created by Rxaa.",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

@@ -1,10 +1,10 @@
-# AI RXAA LLM
+# Profacernal
 
 A chat and coding app with **Local Ollama chat** and **local Tiny-SD image generation** in the browser. The native desktop app and CLI also support OpenRouter.
 
-**Created by Rxaa · API by Rxaa LLM**
+**Created by Profacernal · API by Profacernal LLM**
 
-The browser app sends chat to local Ollama and uses a Python image worker; it does not send chat or image prompts to a hosted AI API. On a remotely hosted website, each visitor's browser connects to Ollama on that visitor's own computer. The image worker remains on the RXAA LLM host.
+The browser app sends chat to local Ollama and uses a Python image worker; it does not send chat or image prompts to a hosted AI API. On a remotely hosted website, each visitor's browser connects to Ollama on that visitor's own computer. The image worker remains on the Profacernal LLM host.
 
 No build step or Node package dependencies. The browser app uses Node.js for its local APIs. Image generation additionally uses the optional Python dependencies in `image-requirements.txt`.
 
@@ -55,19 +55,19 @@ Then fully quit and restart Ollama. If the browser asks for local-network access
 
 ## Local image generation
 
-RXAA LLM uses [Segmind Tiny-SD](https://huggingface.co/segmind/tiny-sd), a text-to-image Diffusers model. Install the optional Python runtime once:
+Profacernal LLM uses [Segmind Tiny-SD](https://huggingface.co/segmind/tiny-sd), a text-to-image Diffusers model. Install the optional Python runtime once:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r image-requirements.txt
 ```
 
-In RXAA LLM, click the image button and choose **Download model** (about 1.1 GB), or ask the chat to create an image and the first request downloads it automatically. Image prompts and generated files stay on the RXAA LLM host. In localhost mode, that is this PC. Generated images are 512 × 512 PNGs saved under `%LOCALAPPDATA%\RXAA LLM\generated-images` on the host.
+In Profacernal LLM, click the image button and choose **Download model** (about 1.1 GB), or ask the chat to create an image and the first request downloads it automatically. Image prompts and generated files stay on the Profacernal LLM host. In localhost mode, that is this PC. The current worker saves generated images under `%LOCALAPPDATA%\RXAA LLM\generated-images` on the host.
 
 The worker currently runs inference on the CPU for compatibility; on slower PCs, generation can take several minutes. This mode does not require an external image runtime, checkpoint selection, or CORS configuration. Tiny-SD is licensed under CreativeML OpenRAIL-M; review its model card and license before using generated outputs.
 
 ## Terminal coding assistant
 
-The standalone Python CLI provides an interactive coding workflow without requiring Qt. Its terminal dashboard is branded **RXAA LLM**, shows the project/model/file status, and offers quick-start commands:
+The standalone Python CLI provides an interactive coding workflow without requiring Qt. Its terminal dashboard is branded **Profacernal LLM**, shows the project/model/file status, and offers quick-start commands:
 
 ```powershell
 $env:RXAA_OPENROUTER_API_KEY = "your-openrouter-key"
@@ -147,5 +147,3 @@ Local Ollama model discovery lists models already installed on the machine. Auto
 - **Image generation is slow** — Tiny-SD currently runs on CPU and creates 512 × 512 images; generation may take several minutes.
 - **Image not accepted in chat** — in Local Ollama mode, use a model that supports image input.
 - Large images are downscaled to about 1400 px and re-encoded as JPEG; attachments are capped at 6 files, 12 MB per image, and 256 KB per text file.
-#   a i - a g e n t - l o c a l  
- 

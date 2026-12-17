@@ -4,7 +4,7 @@ A chat and coding app with **Local Ollama chat** and **local Tiny-SD image gener
 
 **Created by Rxaa · API by Rxaa LLM**
 
-The browser app talks to Ollama and a local Python image worker; it does not send chat or image prompts to a hosted AI API. The image model is downloaded to the local Hugging Face cache.
+The browser app sends chat to local Ollama and uses a Python image worker; it does not send chat or image prompts to a hosted AI API. On a remotely hosted website, each visitor's browser connects to Ollama on that visitor's own computer. The image worker remains on the RXAA LLM host.
 
 No build step or Node package dependencies. The browser app uses Node.js for its local APIs. Image generation additionally uses the optional Python dependencies in `image-requirements.txt`.
 
@@ -29,19 +29,29 @@ The desktop app reads `RXAA_OPENROUTER_API_KEY` from the current Windows user en
 
 ## Local Ollama mode
 
-Install Ollama and start its local service. In the browser app, **Browse Ollama model catalog** searches Ollama’s public library; choose a size and click **Download** to install it locally. Downloads are never automatic and may use several GB. Delete an installed model from the local model list or its catalog card; the app asks for confirmation before removing its local files. The Ollama proxy requires starting the app with `npm start`; direct `file://` mode cannot browse the catalog or manage models. If no model is installed, **Download recommended model** installs Qwen 2.5 Coder (about 1.9 GB). The app shows progress and refreshes the installed-model list when a download finishes. You can also install a model yourself:
+Install Ollama and start its local service. In the browser app, **Browse Ollama model catalog** searches Ollama’s public library; choose a size and click **Download** to install it locally. Downloads are never automatic and may use several GB. Delete an installed model from the local model list or its catalog card; the app asks for confirmation before removing its local files. When opened at `http://localhost:5173`, the app server proxies Ollama requests to Ollama on that same computer. Direct `file://` mode cannot browse the catalog or manage models. If no model is installed, **Download recommended model** installs Qwen 2.5 Coder (about 1.9 GB). The app shows progress and refreshes the installed-model list when a download finishes. You can also install a model yourself:
 
 ```powershell
 ollama pull qwen2.5-coder:3b
 ```
 
-The browser and desktop app discover models installed by Ollama. When the CLI finds no local models in an interactive terminal, it asks before downloading the same recommended model. Browser text chat uses local Ollama; image requests use Tiny-SD. You can also use the CLI with an installed model without an API key:
+The browser and desktop app discover models installed by Ollama. In the browser chat picker, Ollama models marked with the `completion` capability are eligible for chat; decision-only and other non-chat models remain installed but are disabled there, and Auto chooses a chat-capable model. When the CLI finds no local models in an interactive terminal, it asks before downloading the same recommended model. Browser text chat uses local Ollama; image requests use Tiny-SD. You can also use the CLI with an installed model without an API key:
 
 ```powershell
 python .\rxaa_cli.py --provider ollama --root "C:\path\to\your\project"
 ```
 
-Local mode depends on Ollama running, models being downloaded, and your PC's available hardware. Auto prefers a general chat model for ordinary questions and a coder model for coding requests; MCP tool models are not used for text chat. Explicit image prompts go to the local Tiny-SD image model. When started with `npm start`, the app server proxies Ollama requests and runs the Python image worker on the same PC. This also lets the app work through an HTTPS Dev Tunnel without direct browser-to-Ollama or image-worker CORS requests.
+Local mode depends on Ollama running, models being downloaded, and your PC's available hardware. Auto prefers a general chat model for ordinary questions and a coder model for coding requests; decision-only and MCP tool models are not used for text chat. Explicit image prompts go to the Tiny-SD image worker on the RXAA LLM host.
+
+### Remote website users
+
+When the app is opened from a website or HTTPS Dev Tunnel, chat, model discovery, downloads, and deletion connect from the browser directly to Ollama at `127.0.0.1:11434` on that visitor's computer. Each visitor needs their own Ollama installation and downloaded models; their chat prompts are not sent through the website host's Ollama proxy. Browsers require Ollama to allow the exact website origin. On Windows, set the origin for the current user, replacing it with the website's origin (scheme and host only):
+
+```powershell
+[Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", "https://your-site.example", "User")
+```
+
+Then fully quit and restart Ollama. If the browser asks for local-network access, allow it for the site. Only allow origins you trust; do not use `*`. If the browser cannot connect, open RXAA LLM on the same computer at `http://localhost:5173`. Image generation still runs on the RXAA LLM host.
 
 ## Local image generation
 
@@ -51,7 +61,7 @@ RXAA LLM uses [Segmind Tiny-SD](https://huggingface.co/segmind/tiny-sd), a text-
 .\.venv\Scripts\python.exe -m pip install -r image-requirements.txt
 ```
 
-In RXAA LLM, click the image button and choose **Download model** (about 1.1 GB), or ask the chat to create an image and the first request downloads it automatically. Image prompts and generated files stay on this PC. Generated images are 512 × 512 PNGs saved under `%LOCALAPPDATA%\RXAA LLM\generated-images`.
+In RXAA LLM, click the image button and choose **Download model** (about 1.1 GB), or ask the chat to create an image and the first request downloads it automatically. Image prompts and generated files stay on the RXAA LLM host. In localhost mode, that is this PC. Generated images are 512 × 512 PNGs saved under `%LOCALAPPDATA%\RXAA LLM\generated-images` on the host.
 
 The worker currently runs inference on the CPU for compatibility; on slower PCs, generation can take several minutes. This mode does not require an external image runtime, checkpoint selection, or CORS configuration. Tiny-SD is licensed under CreativeML OpenRAIL-M; review its model card and license before using generated outputs.
 
@@ -132,7 +142,7 @@ Local Ollama model discovery lists models already installed on the machine. Auto
 
 - **OpenRouter errors** — OpenRouter is available in the native desktop app and CLI, not the browser app.
 - **Ollama unavailable or no local models** — start Ollama, then use **Download recommended model** in the app or run `ollama pull qwen2.5-coder:3b`; refresh the model list afterward.
-- **Ollama browser requests fail** — open the app at `http://localhost:5173` on the same PC as Ollama; HTTPS Dev Tunnels cannot directly access the local Ollama service.
+- **Ollama website requests fail** — for a remote website, configure Ollama's `OLLAMA_ORIGINS` with the exact site origin, restart Ollama, and allow browser local-network access. Opening `http://localhost:5173` uses the local app-server proxy instead.
 - **Image runtime unavailable** — install the optional dependencies with `python -m pip install -r image-requirements.txt`, restart the app, and check model status.
 - **Image generation is slow** — Tiny-SD currently runs on CPU and creates 512 × 512 images; generation may take several minutes.
 - **Image not accepted in chat** — in Local Ollama mode, use a model that supports image input.

@@ -531,7 +531,30 @@ function acquireOllamaChatSlot(req, res) {
   });
 }
 
+function isLoopbackHost(hostname) {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
+function isLocalOllamaProxyRequest(req) {
+  try {
+    const requestHost = req.headers['x-forwarded-host'] || req.headers.host || '';
+    const requestHostname = new URL('http://' + requestHost.split(',')[0].trim()).hostname;
+    if (!isLoopbackHost(requestHostname)) return false;
+
+    const caller = req.headers.origin || req.headers.referer;
+    return Boolean(caller) && isLoopbackHost(new URL(caller).hostname);
+  } catch {
+    return false;
+  }
+}
+
 function handleOllamaProxy(req, res, route) {
+  if (!isLocalOllamaProxyRequest(req)) {
+    sendJson(res, 403, {
+      error: 'Server Ollama proxy is only available at localhost. Remote websites must use the visitor’s own Ollama.',
+    });
+    return;
+  }
   if (req.method !== route.method) {
     res.setHeader('Allow', route.method);
     sendJson(res, 405, { error: 'Method not allowed.' });

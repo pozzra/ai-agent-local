@@ -2,10 +2,18 @@
 
 /* Rxaa LLM — local Ollama chat and Tiny-SD image generation. Created by Rxaa. */
 
-const OLLAMA_TAGS_URL = '/api/ollama/tags';
-const OLLAMA_CHAT_URL = '/api/ollama/chat';
-const OLLAMA_PULL_URL = '/api/ollama/pull';
-const OLLAMA_DELETE_URL = '/api/ollama/delete';
+function ollamaApiUrl(localPath, proxyPath, hostname) {
+  const clientHostname = hostname === undefined ? location.hostname : hostname;
+  return isLoopbackHost(clientHostname)
+    ? proxyPath
+    : 'http://127.0.0.1:11434' + localPath;
+}
+
+const OLLAMA_LOCAL_PROXY = isLoopbackHost(location.hostname);
+const OLLAMA_TAGS_URL = ollamaApiUrl('/api/tags', '/api/ollama/tags');
+const OLLAMA_CHAT_URL = ollamaApiUrl('/v1/chat/completions', '/api/ollama/chat');
+const OLLAMA_PULL_URL = ollamaApiUrl('/api/pull', '/api/ollama/pull');
+const OLLAMA_DELETE_URL = ollamaApiUrl('/api/delete', '/api/ollama/delete');
 const OLLAMA_RECOMMENDED_MODEL = 'qwen2.5-coder:3b';
 const IMAGE_MODEL_ID = 'segmind/tiny-sd';
 const MAX_AUTO_TRIES = 4;
@@ -602,7 +610,9 @@ function updateModelCounts() {
 
 function renderModels() {
   const selectedModel = state.models.find((model) => model.id === state.selected);
-  const forceAuto = Boolean(selectedModel && isOllamaToolModel(selectedModel));
+  const forceAuto = Boolean(
+    selectedModel && state.provider === 'ollama' && !isOllamaChatModel(selectedModel)
+  );
   const previous = forceAuto ? 'auto' : state.selected;
   const autoLabel = state.provider === 'ollama'
     ? 'Auto — best local model'
@@ -610,14 +620,23 @@ function renderModels() {
   const options = ['<option value="auto">' + autoLabel + '</option>'];
 
   for (const model of state.models) {
+    const chatCapable = state.provider !== 'ollama' || isOllamaChatModel(model);
+    const capabilityNote = chatCapable
+      ? ''
+      : model.capabilities && model.capabilities.includes('decision')
+        ? ' · Decision only (not chat)'
+        : ' · Not chat-capable';
     const context = model.ctx ? ' · ' + formatCtx(model.ctx) : '';
     options.push(
-      '<option value="' +
+      '<option' +
+        (chatCapable ? '' : ' disabled') +
+        ' value="' +
         esc(model.id) +
         '">' +
         esc(model.name) +
         context +
         (model.vision ? ' · Vision' : '') +
+        capabilityNote +
         '</option>'
     );
   }
@@ -625,7 +644,12 @@ function renderModels() {
   els.modelSelect.innerHTML = options.join('');
 
   const stillExists =
-    previous === 'auto' || state.models.some((model) => model.id === previous);
+    previous === 'auto' ||
+    state.models.some(
+      (model) =>
+        model.id === previous &&
+        (state.provider !== 'ollama' || isOllamaChatModel(model))
+    );
   state.selected = stillExists ? previous : 'auto';
   if (forceAuto || !stillExists) store(LS.model, 'auto');
   els.modelSelect.value = state.selected;
@@ -671,7 +695,15 @@ async function discoverModels() {
       .filter((model) => model && typeof (model.name || model.model) === 'string')
       .map((model) => {
         const id = model.name || model.model;
-        return { id, name: id, ctx: 0, created: 0, vision: false, score: 0 };
+        return {
+          id,
+          name: id,
+          ctx: 0,
+          created: 0,
+          vision: false,
+          score: 0,
+          capabilities: Array.isArray(model.capabilities) ? model.capabilities : null,
+        };
       });
     if (!available.length) {
       throw new Error(
@@ -783,7 +815,15 @@ function isLoopbackHost(hostname) {
 }
 
 function ollamaConnectionErrorMessage() {
-  return 'Could not reach the RXAA LLM server. Restart the app server and make sure Ollama is running.';
+  if (!OLLAMA_LOCAL_PROXY) {
+    return (
+      'Could not reach Ollama on this device at 127.0.0.1:11434. Make sure Ollama is running, ' +
+      'allow the website origin ' + location.origin +
+      ' in OLLAMA_ORIGINS, restart Ollama, and allow local-network access if your browser asks. ' +
+      'Remote website chat connects to your Ollama, not the website host.'
+    );
+  }
+  return 'Could not reach local Ollama. Make sure Ollama and the RXAA LLM app server are running.';
 }
 
 function setImageGenStatus(message, kind) {
@@ -1387,8 +1427,11 @@ async function deleteOllamaModel(modelTag) {
   }
 }
 
-function isOllamaToolModel(model) {
-  return /\bmcp\b/i.test(String(model && (model.id || model.name) || ''));
+function isOllamaChatModel(model) {
+  const name = String(model && (model.id || model.name) || '');
+  if (/\bmcp\b/i.test(name)) return false;
+  return !Array.isArray(model && model.capabilities) ||
+    model.capabilities.includes('completion');
 }
 
 function isOllamaCodingModel(model) {
@@ -1420,7 +1463,7 @@ function autoCandidates(recentModels, requireVision, taskIntent) {
     ? state.models.filter((model) => model.vision)
     : state.models;
   const usable = state.provider === 'ollama'
-    ? base.filter((model) => !isOllamaToolModel(model))
+    ? base.filter(isOllamaChatModel)
     : base;
   const available = usable.filter((model) => !(state.cooldown.get(model.id) > now));
   const pool = available.length ? available : usable;
@@ -2872,7 +2915,7 @@ async function sendMessage() {
 async function runCompletion(needsVision) {
   let selected = els.modelSelect.value || 'auto';
   const selectedModel = state.models.find((model) => model.id === selected);
-  if (state.provider === 'ollama' && selectedModel && isOllamaToolModel(selectedModel)) {
+  if (state.provider === 'ollama' && selectedModel && !isOllamaChatModel(selectedModel)) {
     selected = 'auto';
     state.selected = 'auto';
     els.modelSelect.value = 'auto';
@@ -2933,18 +2976,18 @@ async function runCompletion(needsVision) {
   }
 
   if (!candidates.length) {
-    const onlyToolModels =
+    const onlyNonChatModels =
       state.provider === 'ollama' &&
       state.models.length > 0 &&
-      state.models.every(isOllamaToolModel);
+      state.models.every((model) => !isOllamaChatModel(model));
     toast(
       needVision
         ? state.provider === 'ollama'
           ? 'No local vision models are available. Choose an installed vision-capable model.'
           : 'No free vision models are available right now. Try again later.'
         : state.provider === 'ollama'
-          ? onlyToolModels
-            ? 'Auto needs a chat or coding model. MCP tool models are not chat models.'
+          ? onlyNonChatModels
+            ? 'Auto needs a chat-capable model. Decision-only and MCP tool models cannot answer chat requests.'
             : 'No local models are available. Start Ollama and install a model, then refresh.'
           : 'No free models are available right now. Press refresh and try again.',
       'error'
@@ -3187,7 +3230,9 @@ function toast(message, kind, action) {
 function updateProviderUI() {
   els.providerBadge.textContent = 'Local';
   els.providerNote.textContent =
-    'Chat uses local Ollama. Images use a downloadable local model; no external image service is needed.';
+    OLLAMA_LOCAL_PROXY
+      ? 'Chat uses this PC’s local Ollama. Image requests use the local image model.'
+      : 'Chat and model management use Ollama on your PC. Image generation runs on the RXAA LLM host.';
   els.modelDescription.textContent =
     'Auto uses a general chat model for questions, a coder model for code, and the local image model for image requests.';
 
@@ -3400,6 +3445,19 @@ function bindEvents() {
       state.draftAttachments.some((attachment) => attachment.kind === 'image') ||
       conversationNeedsVision();
     const model = state.models.find((item) => item.id === next);
+
+    if (state.provider === 'ollama' && model && !isOllamaChatModel(model)) {
+      state.selected = 'auto';
+      els.modelSelect.value = 'auto';
+      store(LS.model, 'auto');
+      toast(
+        model.capabilities && model.capabilities.includes('decision')
+          ? 'This decision-only model cannot chat. Switched to Auto.'
+          : 'This model does not support chat. Switched to Auto.',
+        'error'
+      );
+      return;
+    }
 
     if (needsVision && next !== 'auto' && model && !model.vision) {
       state.selected = 'auto';

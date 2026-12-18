@@ -142,10 +142,28 @@ def parse_code_update(response: str, selected_paths: set[str]) -> dict[str, Any]
     try:
         result = json.loads(candidate)
     except json.JSONDecodeError as error:
-        raise ValueError("The AI response was not valid code-update JSON.") from error
+        # Small local models sometimes answer conversational prompts as plain
+        # text despite the JSON instruction. Preserve that as a normal reply.
+        # Still reject malformed JSON-shaped output so edit proposals are never
+        # silently interpreted as chat text.
+        start = candidate.find("{")
+        end = candidate.rfind("}")
+        if start >= 0 and end > start:
+            try:
+                result = json.loads(candidate[start : end + 1])
+            except json.JSONDecodeError:
+                if candidate.startswith(("{", "[")) or candidate.casefold().startswith("```json"):
+                    raise ValueError("The AI response was not valid code-update JSON.") from error
+                return {"reply": candidate, "changes": []}
+        elif candidate.startswith(("{", "[")) or candidate.casefold().startswith("```json"):
+            raise ValueError("The AI response was not valid code-update JSON.") from error
+        else:
+            return {"reply": candidate, "changes": []}
     if not isinstance(result, dict) or not isinstance(result.get("reply"), str):
         raise ValueError("The code update must include a text 'reply' field.")
-    changes = result.get("changes")
+    # Some local models omit the field for chat-only responses. Treat omission
+    # as no proposed edits; never infer or apply file changes from a text reply.
+    changes = result.get("changes", [])
     if not isinstance(changes, list) or len(changes) > 8:
         raise ValueError("The code update must include a 'changes' list with no more than 8 files.")
 

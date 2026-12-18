@@ -1,12 +1,18 @@
 # Profacernal
 
-A chat and coding app with **Local Ollama chat** and **local Tiny-SD image generation** in the browser. The native desktop app and CLI also support OpenRouter.
+A chat and coding app with **Local Ollama** or **Groq Cloud chat** and **local Tiny-SD image generation** in the browser. The native desktop app and CLI also support OpenRouter.
 
 **Created by Profacernal · API by Profacernal LLM**
 
-The browser app sends chat to local Ollama and uses a Python image worker; it does not send chat or image prompts to a hosted AI API. On a remotely hosted website, each visitor's browser connects to Ollama on that visitor's own computer. The image worker remains on the Profacernal LLM host.
+Choose Local Ollama to keep chat on your computer, or Groq Cloud to send chat to Groq through a server-side API proxy. The browser never receives the Groq API key. Image generation uses the Python Tiny-SD worker.
 
 No build step or Node package dependencies. The browser app uses Node.js for its local APIs. Image generation additionally uses the optional Python dependencies in `image-requirements.txt`.
+
+## Deploy to Vercel
+
+Import this repository into Vercel with the project root as the **Root Directory**. No build command is required. To use Groq, configure `GROQ_API_KEY` in the Vercel project's Environment Variables and redeploy. The serverless API proxy uses this key for model discovery and streamed chat. Protect a public deployment with access controls and usage limits: anyone who can reach the proxy may consume your Groq quota. Visitors using Local Ollama still need Ollama on their own computer and must allow the deployed site's exact origin in `OLLAMA_ORIGINS`, as described below. Tiny-SD image generation uses a local Python worker and is available when running the Node server locally, but is not available on Vercel serverless hosting.
+
+When a visitor opens the hosted app, it checks that visitor's Ollama automatically. If it cannot connect, the settings panel opens with the official Ollama installer link and setup steps. The browser cannot silently install or restart desktop software, so visitors must approve installation and restart Ollama themselves.
 
 ## Native Qt desktop app
 
@@ -35,13 +41,25 @@ Install Ollama and start its local service. In the browser app, **Browse Ollama 
 ollama pull qwen2.5-coder:3b
 ```
 
-The browser and desktop app discover models installed by Ollama. In the browser chat picker, Ollama models marked with the `completion` capability are eligible for chat; decision-only and other non-chat models remain installed but are disabled there, and Auto chooses a chat-capable model. When the CLI finds no local models in an interactive terminal, it asks before downloading the same recommended model. Browser text chat uses local Ollama; image requests use Tiny-SD. You can also use the CLI with an installed model without an API key:
+The browser and desktop app discover models installed by Ollama. In the browser chat picker, Ollama models marked with the `completion` capability are eligible for chat; decision-only and other non-chat models remain installed but are disabled there, and Auto chooses a chat-capable model. When the CLI finds no local models in an interactive terminal, it asks before downloading the same recommended model. The browser checks local Ollama first; if Ollama is unavailable or has no chat-capable model, it automatically switches to Groq Cloud when `GROQ_API_KEY` is configured on the server. Chat messages then go to Groq. Image requests use Tiny-SD. You can also use the CLI with an installed model without an API key:
 
 ```powershell
 python .\rxaa_cli.py --provider ollama --root "C:\path\to\your\project"
 ```
 
 Local mode depends on Ollama running, models being downloaded, and your PC's available hardware. Auto prefers a general chat model for ordinary questions and a coder model for coding requests; decision-only and MCP tool models are not used for text chat. Explicit image prompts go to the Tiny-SD image worker on the RXAA LLM host.
+
+## Groq Cloud mode
+
+The browser app can discover available Groq chat models and stream chat through the local Node server or the Vercel API routes. Select **Groq Cloud** under Settings → AI mode. Configure the key only on the server; do not paste it into browser settings, source files, or chat messages.
+
+For local use on Windows, set `GROQ_API_KEY` in your user environment (for example, in Windows Environment Variables), then restart the terminal and app:
+
+```powershell
+npm start
+```
+
+For Vercel, add `GROQ_API_KEY` under Project Settings → Environment Variables, then redeploy. Chat messages and attachments sent in Groq mode are processed by Groq and may count against your account limits. Local Ollama remains available as an alternative.
 
 ### Remote website users
 
@@ -67,14 +85,16 @@ The worker currently runs inference on the CPU for compatibility; on slower PCs,
 
 ## Terminal coding assistant
 
-The standalone Python CLI provides an interactive coding workflow without requiring Qt. Its terminal dashboard is branded **Profacernal LLM**, shows the project/model/file status, and offers quick-start commands:
+The standalone Python CLI provides a Claude Code–style interactive coding workflow without requiring Qt. It uses local Ollama by default; prompts and selected source files go to the Ollama service on this computer. No hosted Claude service or API key is needed. It shows the project, model, and file status, and offers quick-start commands:
 
 ```powershell
-$env:RXAA_OPENROUTER_API_KEY = "your-openrouter-key"
+ollama pull qwen2.5-coder:3b
 python .\rxaa_cli.py --root "C:\path\to\your\project"
 ```
 
-Use `/files` to list project files, `/add src/app.py` to share a file with the AI, then describe the code task. The CLI previews proposed diffs; use `/apply` and confirm `y` before it writes, or use `/discard`. `/model <id>` selects a model from the selected provider; Auto is the default. The CLI does not execute shell commands. Only selected files can be proposed for editing, and stale-file checks protect changes made locally while a proposal is pending. Project context is sent directly to the selected provider.
+Use `/files` to list project files, `/add src/app.py` to share a file with the AI, then describe the code task. The CLI previews proposed diffs; use `/apply` and confirm `y` before it writes, or use `/discard`. `/model <id>` selects an installed local model; Auto is the default. The CLI does not execute shell commands. Only selected files can be proposed for editing, and stale-file checks protect changes made locally while a proposal is pending. To work on a different project, run the command from that folder or pass its path with `--root`.
+
+You can also run the CLI from this project with `npm run cli -- --root "C:\\path\\to\\your\\project"`. The existing OpenRouter mode remains available only when explicitly requested with `--provider openrouter`.
 
 ## Quick start
 
@@ -86,9 +106,9 @@ Then open **http://localhost:5173**.
 
 You can also open `index.html` directly in a browser, but a local server gives you a stable URL and reliable key storage.
 
-## API key
+## API keys
 
-The native desktop app and CLI read `RXAA_OPENROUTER_API_KEY` from the current Windows user environment when they start. The browser app no longer has an OpenRouter key setting or hosted-model mode; it uses local Ollama and Tiny-SD only. On startup, it removes any previously saved OpenRouter key from browser local storage.
+The browser's Groq mode reads `GROQ_API_KEY` only on the server. The native desktop app and CLI read `RXAA_OPENROUTER_API_KEY` from the current Windows user environment when they start. Never commit API keys or expose them in browser code. If a key has been shared publicly, revoke it and create a replacement.
 
 ## OpenRouter models (native desktop app and CLI)
 
@@ -103,7 +123,7 @@ Local Ollama model discovery lists models already installed on the machine. Auto
 ## Features
 
 - Streaming replies with a stop button (`Esc`)
-- Local Ollama browser chat; OpenRouter or Ollama in the native desktop app and CLI
+- Local Ollama or Groq browser chat; OpenRouter or Ollama in the native desktop app and CLI
 - Searchable Ollama model catalog with explicit per-model downloads
 - Automatic selection and failover across installed local Ollama models
 - Task-aware Auto selection for general chat and coding prompts
@@ -113,7 +133,7 @@ Local Ollama model discovery lists models already installed on the machine. Auto
 - **Image and file attachments** — pick, paste, or drag files into the composer
   - Images are downscaled in the browser and sent as vision input
   - Text and code files are attached to your message
-- No hosted AI key; image prompts run through the local model worker from the browser
+- Groq API keys remain server-side; local Ollama chat does not use a hosted AI key
 - Custom AI emblem used for the brand, assistant, and favicon
 - Sidebar with local chat history, new chat, and settings
 - Model picker with context sizes and Vision badges, plus a temperature slider
@@ -129,6 +149,7 @@ Local Ollama model discovery lists models already installed on the machine. Auto
 | `styles.css` | Light/dark themes and responsive styling |
 | `app.js` | Local model discovery, Tiny-SD image generation, themes, attachments, chat |
 | `server.js` | Static server, Ollama proxy, and local image-worker API |
+| `api/groq/` | Groq model discovery and streaming chat API |
 | `package.json` | `npm start` script |
 | `local_image_model.py` | Tiny-SD download, status, and image-generation worker |
 | `desktop_app.py` | Native PySide6 desktop chat client |
@@ -140,6 +161,7 @@ Local Ollama model discovery lists models already installed on the machine. Auto
 
 ## Notes and troubleshooting
 
+- **Groq unavailable** — set `GROQ_API_KEY` on the local server or in Vercel project settings, then restart/redeploy.
 - **OpenRouter errors** — OpenRouter is available in the native desktop app and CLI, not the browser app.
 - **Ollama unavailable or no local models** — start Ollama, then use **Download recommended model** in the app or run `ollama pull qwen2.5-coder:3b`; refresh the model list afterward.
 - **Ollama website requests fail** — for a remote website, configure Ollama's `OLLAMA_ORIGINS` with the exact site origin, restart Ollama, and allow browser local-network access. Opening `http://localhost:5173` uses the local app-server proxy instead.

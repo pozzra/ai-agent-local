@@ -7,6 +7,7 @@ const https = require('https');
 const os = require('os');
 const { randomBytes } = require('crypto');
 const { spawn } = require('child_process');
+const { chatModels, groqFetch, validateChatPayload } = require('./api/groq/shared');
 
 const root = __dirname;
 const port = Number(process.env.PORT) || 5173;
@@ -673,6 +674,87 @@ async function handleOllamaCatalog(req, res, searchParams) {
   }
 }
 
+async function handleGroqModels(req, res) {
+  if (!isLocalOllamaProxyRequest(req)) {
+    sendJson(res, 403, { error: 'The local Groq API is only available to browsers on this computer.' });
+    return;
+  }
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
+    sendJson(res, 405, { error: 'Method not allowed.' });
+    return;
+  }
+
+  try {
+    const upstream = await groqFetch('/models', { signal: AbortSignal.timeout(15000) });
+    const payload = await upstream.json();
+    if (!upstream.ok) {
+      const message = payload && payload.error && payload.error.message;
+      sendJson(res, upstream.status, { error: message || 'Groq model discovery failed.' });
+      return;
+    }
+    sendJson(res, 200, { models: chatModels(payload) });
+  } catch (error) {
+    sendJson(res, error.statusCode || 502, { error: error.message || 'Could not load Groq models.' });
+  }
+}
+
+async function handleGroqChat(req, res) {
+  if (!isLocalOllamaProxyRequest(req)) {
+    sendJson(res, 403, { error: 'The local Groq API is only available to browsers on this computer.' });
+    return;
+  }
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    sendJson(res, 405, { error: 'Method not allowed.' });
+    return;
+  }
+
+  const controller = new AbortController();
+  req.on('aborted', () => controller.abort());
+  res.on('close', () => {
+    if (!res.writableEnded) controller.abort();
+  });
+
+  try {
+    const payload = validateChatPayload(await readJsonBody(req, 10 * 1024 * 1024));
+    const upstream = await groqFetch('/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    if (!upstream.ok) {
+      const body = await upstream.text();
+      res.writeHead(upstream.status, {
+        'Content-Type': upstream.headers.get('content-type') || 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(body);
+      return;
+    }
+
+    res.writeHead(upstream.status, {
+      'Content-Type': upstream.headers.get('content-type') || 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    for await (const chunk of upstream.body) {
+      if (res.destroyed) break;
+      res.write(chunk);
+    }
+    res.end();
+  } catch (error) {
+    if (res.destroyed) return;
+    if (res.headersSent) {
+      res.destroy(error);
+      return;
+    }
+    sendJson(res, error.statusCode || 502, { error: error.message || 'Could not connect to Groq.' });
+  }
+}
+
 const server = http.createServer((req, res) => {
   let pathname;
   let requestUrl;
@@ -689,6 +771,16 @@ const server = http.createServer((req, res) => {
   const ollamaRoute = OLLAMA_PROXY_ROUTES.get(pathname);
   if (ollamaRoute) {
     handleOllamaProxy(req, res, ollamaRoute);
+    return;
+  }
+
+  if (pathname === '/api/groq/models') {
+    handleGroqModels(req, res);
+    return;
+  }
+
+  if (pathname === '/api/groq/chat') {
+    handleGroqChat(req, res);
     return;
   }
 

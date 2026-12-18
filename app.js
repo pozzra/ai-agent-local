@@ -12,6 +12,8 @@ function ollamaApiUrl(localPath, proxyPath, hostname) {
 const OLLAMA_LOCAL_PROXY = isLoopbackHost(location.hostname);
 const OLLAMA_TAGS_URL = ollamaApiUrl('/api/tags', '/api/ollama/tags');
 const OLLAMA_CHAT_URL = ollamaApiUrl('/v1/chat/completions', '/api/ollama/chat');
+const GROQ_CHAT_URL = '/api/groq/chat';
+const GROQ_MODELS_URL = '/api/groq/models';
 const OLLAMA_PULL_URL = ollamaApiUrl('/api/pull', '/api/ollama/pull');
 const OLLAMA_DELETE_URL = ollamaApiUrl('/api/delete', '/api/ollama/delete');
 const OLLAMA_RECOMMENDED_MODEL = 'qwen2.5-coder:3b';
@@ -25,7 +27,7 @@ const SYSTEM_PROMPT =
   'You are Rxaa LLM, a helpful, accurate assistant. You can analyze images and attached text files. Answer clearly and use Markdown when it improves readability. If you are unsure, say so.';
 
 const LS = {
-  provider: 'fmai.provider',
+  provider: 'fmai.provider.v2',
   model: 'fmai.model',
   temp: 'fmai.temp',
   theme: 'fmai.theme',
@@ -42,6 +44,7 @@ const state = {
   models: [],
   modelsAt: 0,
   discoveryId: 0,
+  ollamaReachable: null,
   downloadingModel: false,
   deletingModel: '',
   modelManagementStatus: '',
@@ -100,6 +103,11 @@ const els = {
   modelDescription: document.getElementById('modelDescription'),
   ollamaSetup: document.getElementById('ollamaSetup'),
   ollamaSetupNote: document.getElementById('ollamaSetupNote'),
+  ollamaInstallHelp: document.getElementById('ollamaInstallHelp'),
+  ollamaWindowsSetup: document.getElementById('ollamaWindowsSetup'),
+  ollamaOriginCommand: document.getElementById('ollamaOriginCommand'),
+  copyOllamaOriginCommand: document.getElementById('copyOllamaOriginCommand'),
+  retryOllamaBtn: document.getElementById('retryOllamaBtn'),
   ollamaModelList: document.getElementById('ollamaModelList'),
   ollamaBrowseBtn: document.getElementById('ollamaBrowseBtn'),
   ollamaCatalogScrim: document.getElementById('ollamaCatalogScrim'),
@@ -226,7 +234,7 @@ function timeAgo(ts) {
 }
 
 function modelCountLabel(count, local = state.provider === 'ollama') {
-  const noun = local ? 'local model' : 'free model';
+  const noun = local ? 'local model' : state.provider === 'groq' ? 'Groq model' : 'free model';
   return count + ' ' + noun + (count === 1 ? '' : 's');
 }
 
@@ -598,7 +606,9 @@ function updateUpdatedAt() {
 }
 
 function updateModelCounts() {
-  const noun = state.provider === 'ollama' ? 'local models' : 'free models';
+  const noun = state.provider === 'ollama'
+    ? 'local models'
+    : state.provider === 'groq' ? 'Groq models' : 'free models';
   const text = state.models.length
     ? modelCountLabel(state.models.length)
     : 'No ' + noun;
@@ -616,7 +626,7 @@ function renderModels() {
   const previous = forceAuto ? 'auto' : state.selected;
   const autoLabel = state.provider === 'ollama'
     ? 'Auto — best local model'
-    : 'Auto — best free model';
+    : 'Auto — best Groq model';
   const options = ['<option value="auto">' + autoLabel + '</option>'];
 
   for (const model of state.models) {
@@ -660,6 +670,27 @@ function renderModels() {
   if (!els.ollamaCatalogScrim.hidden) renderOllamaCatalog();
 }
 
+async function fallBackToGroq() {
+  if (state.provider !== 'ollama') return false;
+
+  state.provider = 'groq';
+  state.selected = 'auto';
+  store(LS.model, 'auto');
+  state.cooldown.clear();
+  state.models = [];
+  state.modelsAt = 0;
+
+  updateProviderUI();
+  renderModels();
+  updateModelCounts();
+  await discoverModels();
+
+  if (state.provider === 'groq' && state.models.length) {
+    toast('Ollama is unavailable. Using Groq Cloud; chat is sent to Groq.', 'ok');
+  }
+  return true;
+}
+
 function refreshModelPills() {
   els.messageList.querySelectorAll('.msg-assistant').forEach((article) => {
     const message = state.messages.find((item) => item.id === article.dataset.id);
@@ -673,7 +704,50 @@ function refreshModelPills() {
 
 async function discoverModels() {
   const local = state.provider === 'ollama';
-  if (!local) throw new Error('Only local Ollama models are enabled in the browser app.');
+  if (state.provider === 'groq') {
+    const discoveryId = ++state.discoveryId;
+    els.updatedAt.textContent = 'Checking Groq models…';
+    if (els.sidebarUpdated) els.sidebarUpdated.textContent = 'Discovery in progress';
+    els.refreshBtn.classList.add('spinning');
+    setStatus('loading', 'Checking Groq chat access…');
+    try {
+      const response = await fetch(GROQ_MODELS_URL, { headers: { Accept: 'application/json' } });
+      const body = await response.text();
+      let payload;
+      try {
+        payload = body ? JSON.parse(body) : {};
+      } catch {
+        if (response.status === 404) {
+          throw new Error(
+            'Groq model API route not found. Restart the local server or ensure the deployment includes /api/groq/models.'
+          );
+        }
+        throw new Error('Groq model API returned a non-JSON response (HTTP ' + response.status + ').');
+      }
+      if (!response.ok) throw new Error(payload.error || 'Groq returned HTTP ' + response.status + '.');
+      if (discoveryId !== state.discoveryId) return;
+      state.models = Array.isArray(payload.models) ? payload.models : [];
+      if (!state.models.length) throw new Error('No chat models are available for this Groq API key.');
+      state.modelsAt = Date.now();
+      renderModels();
+      setStatus('ok', 'Groq ready');
+      updateUpdatedAt();
+    } catch (error) {
+      if (discoveryId !== state.discoveryId) return;
+      state.models = [];
+      state.modelsAt = 0;
+      renderModels();
+      setStatus('error', 'Groq unavailable');
+      const message = error.message || 'Could not reach the Groq chat service.';
+      els.updatedAt.textContent = message;
+      if (els.sidebarUpdated) els.sidebarUpdated.textContent = 'Check Groq setup';
+      toast('Could not load Groq models: ' + message, 'error');
+    } finally {
+      if (discoveryId === state.discoveryId) els.refreshBtn.classList.remove('spinning');
+    }
+    return;
+  }
+  if (!local) throw new Error('Unsupported chat provider.');
 
   const discoveryId = ++state.discoveryId;
   els.updatedAt.textContent = 'Checking the local Ollama model list…';
@@ -683,6 +757,7 @@ async function discoverModels() {
 
   try {
     const response = await fetch(OLLAMA_TAGS_URL, { headers: { Accept: 'application/json' } });
+    state.ollamaReachable = true;
     if (!response.ok) {
       const detail = await response.text();
       throw new Error(
@@ -710,6 +785,9 @@ async function discoverModels() {
         'No local models are installed. Run `ollama pull qwen2.5-coder:3b` or pull another model first.'
       );
     }
+    if (!available.some(isOllamaChatModel)) {
+      throw new Error('No chat-capable Ollama models are installed.');
+    }
 
     if (discoveryId !== state.discoveryId) return;
     state.models = available;
@@ -724,6 +802,8 @@ async function discoverModels() {
     const message = local && error.name === 'TypeError'
       ? ollamaConnectionErrorMessage()
       : error.message;
+    if (error.name === 'TypeError') state.ollamaReachable = false;
+    if (await fallBackToGroq()) return;
     state.models = [];
     state.modelsAt = 0;
     renderModels();
@@ -737,6 +817,7 @@ async function discoverModels() {
     if (els.sidebarModelCount) els.sidebarModelCount.textContent = 'No local models';
     if (els.sidebarUpdated) els.sidebarUpdated.textContent = 'Check Ollama setup';
     toast('Could not load local Ollama models: ' + message, 'error');
+    if (!OLLAMA_LOCAL_PROXY && state.ollamaReachable === false) openSettings();
   } finally {
     if (discoveryId === state.discoveryId) {
       els.refreshBtn.classList.remove('spinning');
@@ -753,7 +834,24 @@ function updateOllamaSetup() {
   els.ollamaSetupNote.textContent = hasModels
     ? state.models.length + ' local model' + (state.models.length === 1 ? '' : 's') +
       ' installed and ready. Use the catalog below to find more.'
-    : 'No local model yet? Download Qwen 2.5 Coder or browse Ollama’s catalog. Ollama must be running.';
+    : !OLLAMA_LOCAL_PROXY && state.ollamaReachable === false
+      ? 'Ollama is not reachable from this browser. Install Ollama if needed, then allow this website in Ollama and restart it.'
+      : 'No local model yet? Download Qwen 2.5 Coder or browse Ollama’s catalog. Ollama must be running.';
+  if (els.ollamaInstallHelp) {
+    els.ollamaInstallHelp.hidden = OLLAMA_LOCAL_PROXY || state.ollamaReachable !== false;
+    if (els.ollamaWindowsSetup) {
+      els.ollamaWindowsSetup.hidden = !/Win/i.test(navigator.userAgent);
+    }
+    if (els.ollamaOriginCommand) {
+      const origin = location.origin.replace(/'/g, "''");
+      els.ollamaOriginCommand.textContent =
+        "$origin = '" + origin + "'\n" +
+        "$current = [Environment]::GetEnvironmentVariable('OLLAMA_ORIGINS', 'User')\n" +
+        "$origins = @($current -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })\n" +
+        "if ($origins -notcontains $origin) { $origins += $origin }\n" +
+        "[Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS', ($origins -join ','), 'User')";
+    }
+  }
   els.ollamaModelList.replaceChildren();
   for (const model of state.models) {
     const item = document.createElement('li');
@@ -776,7 +874,7 @@ function updateOllamaSetup() {
   els.ollamaModelList.hidden = !local || !hasModels;
   els.ollamaBrowseBtn.disabled = managingModels;
   els.downloadModelBtn.hidden = hasModels;
-  els.downloadModelBtn.disabled = managingModels;
+  els.downloadModelBtn.disabled = managingModels || state.ollamaReachable === false;
   els.downloadModelBtn.textContent = managingModels
     ? state.deletingModel ? 'Deleting…' : 'Downloading…'
     : 'Download recommended model';
@@ -2628,14 +2726,14 @@ function deltaText(delta) {
 }
 
 async function streamCompletion(options) {
-  if (options.provider !== 'ollama') {
-    throw new Error('Only local Ollama chat is enabled in the browser app.');
+  if (options.provider !== 'ollama' && options.provider !== 'groq') {
+    throw new Error('Unsupported chat provider.');
   }
 
-  const response = await fetch(OLLAMA_CHAT_URL, {
+  const response = await fetch(options.provider === 'groq' ? GROQ_CHAT_URL : OLLAMA_CHAT_URL, {
     method: 'POST',
     headers: {
-      Authorization: 'Bearer ollama',
+      ...(options.provider === 'ollama' ? { Authorization: 'Bearer ollama' } : {}),
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
@@ -2785,7 +2883,17 @@ function buildPayload() {
 function friendlyError(error, modelId) {
   const status = error.status;
   if (error.name === 'TypeError') {
-    return ollamaConnectionErrorMessage();
+    return state.provider === 'ollama'
+      ? ollamaConnectionErrorMessage()
+      : 'Could not reach the Groq service. Check the site connection and try again.';
+  }
+  if (state.provider === 'groq') {
+    if (status === 429) return 'Groq is busy or rate-limited right now. Wait a moment and try again.';
+    if (status >= 500) {
+      return 'Groq returned an error (HTTP ' + status + '). Check the Groq service and try again.';
+    }
+    return (error.message || 'The Groq request failed.') +
+      (status ? ' (HTTP ' + status + ')' : '');
   }
   if (status === 404) {
     return 'Ollama could not find ' + modelId + '. Pull the model with `ollama pull ' + modelId + '` and retry.';
@@ -2866,7 +2974,7 @@ async function sendMessage() {
         return;
       }
     } else if (state.models.length && !state.models.some((model) => model.vision)) {
-      toast('No free vision models are available right now. Try again later.', 'error');
+      toast('No Groq vision models are available right now. Try again later.', 'error');
       return;
     }
   }
@@ -2984,12 +3092,12 @@ async function runCompletion(needsVision) {
       needVision
         ? state.provider === 'ollama'
           ? 'No local vision models are available. Choose an installed vision-capable model.'
-          : 'No free vision models are available right now. Try again later.'
+          : 'No Groq vision models are available right now. Try again later.'
         : state.provider === 'ollama'
           ? onlyNonChatModels
             ? 'Auto needs a chat-capable model. Decision-only and MCP tool models cannot answer chat requests.'
             : 'No local models are available. Start Ollama and install a model, then refresh.'
-          : 'No free models are available right now. Press refresh and try again.',
+          : 'No Groq models are available right now. Press refresh and try again.',
       'error'
     );
     return;
@@ -3228,29 +3336,37 @@ function toast(message, kind, action) {
 }
 
 function updateProviderUI() {
-  els.providerBadge.textContent = 'Local';
-  els.providerNote.textContent =
-    OLLAMA_LOCAL_PROXY
+  const groq = state.provider === 'groq';
+  els.providerBadge.textContent = groq ? 'Groq' : 'Local';
+  els.providerNote.textContent = groq
+    ? 'Chat uses the Groq API through a server-side key and may consume your Groq account quota.'
+    : OLLAMA_LOCAL_PROXY
       ? 'Chat uses this PC’s local Ollama. Image requests use the local image model.'
       : 'Chat and model management use Ollama on your PC. Image generation runs on the RXAA LLM host.';
-  els.modelDescription.textContent =
-    'Auto uses a general chat model for questions, a coder model for code, and the local image model for image requests.';
+  els.modelDescription.textContent = groq
+    ? 'Chat responses are generated by Groq and billed or rate-limited according to your Groq account.'
+    : 'Auto uses a general chat model for questions, a coder model for code, and the local image model for image requests.';
 
   for (const button of els.providerOptions.querySelectorAll('button[data-provider]')) {
     button.setAttribute('aria-pressed', String(button.dataset.provider === state.provider));
+    button.hidden = false;
     button.disabled = state.downloadingModel || Boolean(state.deletingModel);
   }
-  els.refreshBtn.title = 'Refresh local Ollama models';
+  els.refreshBtn.title = groq ? 'Refresh Groq model access' : 'Refresh local Ollama models';
   if (els.autoBadge) {
     const text = els.autoBadge.querySelector('.auto-badge-text');
-    if (text) text.textContent = 'Auto routes questions, code, and image requests to the right local tool';
+    if (text) {
+      text.textContent = groq
+        ? 'Auto selects an available Groq chat model'
+        : 'Auto routes questions, code, and image requests to local tools';
+    }
   }
   if (els.autoBtn) els.autoBtn.textContent = 'Use Auto';
   updateOllamaSetup();
 }
 
 function setProvider(provider) {
-  if (provider !== 'ollama') return;
+  if (!['ollama', 'groq'].includes(provider)) return;
   if (provider === state.provider) return;
   if (state.streaming) {
     toast('Stop the current response before changing AI mode.', 'error');
@@ -3266,6 +3382,7 @@ function setProvider(provider) {
 
   state.models = [];
   state.modelsAt = 0;
+  state.ollamaReachable = null;
 
   updateProviderUI();
   renderModels();
@@ -3554,6 +3671,19 @@ function bindEvents() {
     if (button) setProvider(button.dataset.provider);
   });
   els.ollamaBrowseBtn.addEventListener('click', openOllamaCatalog);
+  if (els.retryOllamaBtn) {
+    els.retryOllamaBtn.addEventListener('click', () => discoverModels({ force: true }));
+  }
+  if (els.copyOllamaOriginCommand) {
+    els.copyOllamaOriginCommand.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(els.ollamaOriginCommand.textContent);
+        toast('Ollama setup command copied.', 'ok');
+      } catch {
+        toast('Copy is unavailable. Select and copy the command above.', 'error');
+      }
+    });
+  }
   els.closeOllamaCatalogBtn.addEventListener('click', closeOllamaCatalog);
   els.ollamaCatalogScrim.addEventListener('click', (event) => {
     if (event.target === els.ollamaCatalogScrim) closeOllamaCatalog();
@@ -3632,10 +3762,13 @@ function bindEvents() {
 
 function init() {
   try {
-    state.provider = 'ollama';
+    const savedProvider = localStorage.getItem(LS.provider);
+    state.provider = ['ollama', 'groq'].includes(savedProvider)
+      ? savedProvider
+      : OLLAMA_LOCAL_PROXY ? 'ollama' : 'groq';
     store(LS.provider, state.provider);
   } catch {
-    state.provider = 'ollama';
+    state.provider = OLLAMA_LOCAL_PROXY ? 'ollama' : 'groq';
   }
   removeStore('fmai.key');
 

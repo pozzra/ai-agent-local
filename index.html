@@ -300,9 +300,24 @@
           <p class="setting-desc" id="providerNote">Chat uses local Ollama. Images use a downloadable local model.</p>
           <div class="segmented" id="providerOptions" role="group" aria-label="AI mode">
             <button type="button" data-provider="ollama" aria-pressed="true">Local Ollama</button>
+            <button type="button" data-provider="groq" aria-pressed="false">Groq Cloud</button>
           </div>
           <div id="ollamaSetup" hidden>
             <p class="setting-desc" id="ollamaSetupNote">No local model yet? Download Qwen 2.5 Coder (about 1.9 GB) to this device. Ollama must be running.</p>
+            <div id="ollamaInstallHelp" class="ollama-install-help" hidden>
+              <p class="setting-desc">This browser checks for Ollama automatically. Browsers cannot install desktop apps without your approval. Install Ollama, then connect it to this website.</p>
+              <div class="ollama-install-actions">
+                <a class="btn btn-ghost btn-sm" href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Install Ollama</a>
+                <button type="button" class="btn btn-ghost btn-sm" id="retryOllamaBtn">Check again</button>
+              </div>
+              <details id="ollamaWindowsSetup" class="ollama-origin-setup" hidden>
+                <summary>Connect Ollama on Windows</summary>
+                <p class="setting-desc tiny">Run this in PowerShell, then quit Ollama from its taskbar icon and reopen it. This keeps any other allowed origins.</p>
+                <pre><code id="ollamaOriginCommand"></code></pre>
+                <button type="button" class="btn btn-ghost btn-sm" id="copyOllamaOriginCommand">Copy PowerShell command</button>
+              </details>
+              <p class="setting-desc tiny">Other systems: follow <a href="https://docs.ollama.com/faq" target="_blank" rel="noopener noreferrer">Ollama’s network setup guide</a> to allow this site’s origin.</p>
+            </div>
             <button type="button" class="btn btn-ghost btn-sm" id="downloadModelBtn">Download recommended model</button>
             <p class="setting-desc tiny" id="downloadModelStatus" role="status" aria-live="polite"></p>
             <ul id="ollamaModelList" class="ollama-model-list" aria-label="Installed Ollama models" hidden></ul>
